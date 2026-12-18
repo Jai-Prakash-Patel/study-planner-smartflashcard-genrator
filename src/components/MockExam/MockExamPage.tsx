@@ -9,7 +9,7 @@ import {
 import { generateMockExam, MockExamData, QuizQuestion } from '@/lib/gemini';
 import {
   getDecks, saveDeck, saveExamResult, getExamHistory,
-  Deck, Flashcard, ExamResult, getApiKey
+  Deck, Flashcard, ExamResult, ensureGeminiKeyAvailable
 } from '@/lib/storage';
 import { renderMarkdown } from '@/lib/markdown';
 
@@ -95,7 +95,7 @@ export default function MockExamPage({ setActiveTab, setSelectedDeckId, openApiK
       return;
     }
 
-    if (!getApiKey()) {
+    if (!(await ensureGeminiKeyAvailable())) {
       openApiKeyModal?.();
       return;
     }

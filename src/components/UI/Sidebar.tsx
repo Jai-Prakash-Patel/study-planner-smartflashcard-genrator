@@ -20,6 +20,7 @@ interface SidebarProps {
   setCollapsed: (v: boolean) => void;
   openDevModal?: () => void;
   openApiKeyModal?: () => void;
+  serverKeyActive?: boolean;
 }
 
 const NAV_ITEMS = [
@@ -40,7 +41,7 @@ const NAV_ITEMS = [
   { id: 'developer',    label: 'Developer Profile', icon: Award,          section: 'other' },
 ];
 
-export default function Sidebar({ activeTab, setActiveTab, collapsed, setCollapsed, openDevModal, openApiKeyModal }: SidebarProps) {
+export default function Sidebar({ activeTab, setActiveTab, collapsed, setCollapsed, openDevModal, openApiKeyModal, serverKeyActive }: SidebarProps) {
   const { user } = useUser();
   const [isMusicPlaying, setIsMusicPlaying] = useState(false);
 
@@ -59,7 +60,7 @@ export default function Sidebar({ activeTab, setActiveTab, collapsed, setCollaps
     <>
       {/* Sidebar */}
       <aside
-        className={`fixed top-0 left-0 h-full z-30 flex flex-col transition-all duration-300 ease-in-out sidebar-studymate ${
+        className={`fixed top-0 left-0 h-full z-30 flex flex-col transition-all duration-300 ease-in-out sidebar-aetherstudy ${
           collapsed ? '-translate-x-full md:-translate-x-full' : 'translate-x-0'
         }`}
         style={{
@@ -76,7 +77,7 @@ export default function Sidebar({ activeTab, setActiveTab, collapsed, setCollaps
             </div>
             <div>
               <span className="text-white font-black text-lg tracking-tight" style={{ fontFamily: 'var(--font-outfit)' }}>
-                StudyMate
+                AetherStudy
               </span>
             </div>
           </div>
@@ -245,13 +246,15 @@ export default function Sidebar({ activeTab, setActiveTab, collapsed, setCollaps
                 <p className="text-white text-xs font-bold truncate">{getClerkUserDisplayName(user) || 'My Account'}</p>
                 <p className="text-white/40 text-[10px] truncate">{user?.primaryEmailAddress?.emailAddress || 'Manage Profile'}</p>
               </div>
-              <button
-                onClick={(e) => { e.stopPropagation(); if (openApiKeyModal) openApiKeyModal(); }}
-                className="p-1 rounded-lg text-white/30 hover:text-white/60 transition-colors"
-                title="API Key Settings"
-              >
-                <Key className="w-3.5 h-3.5" />
-              </button>
+              {!serverKeyActive && (
+                <button
+                  onClick={(e) => { e.stopPropagation(); if (openApiKeyModal) openApiKeyModal(); }}
+                  className="p-1 rounded-lg text-white/30 hover:text-white/60 transition-colors"
+                  title="API Key Settings"
+                >
+                  <Key className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </Show>
         </div>

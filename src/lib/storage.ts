@@ -104,23 +104,97 @@ const KEYS = {
 };
 
 // --- API Key Storage ---
+let serverGeminiConfigured: boolean | null = null;
+let serverCanPersistToEnv = false;
+let serverCheckPromise: Promise<boolean> | null = null;
+
 export function saveApiKey(key: string): void {
   if (typeof window !== 'undefined') {
-    localStorage.setItem(KEYS.GEMINI_API_KEY, key);
+    const trimmed = key.trim();
+    if (trimmed) {
+      localStorage.setItem(KEYS.GEMINI_API_KEY, trimmed);
+    } else {
+      localStorage.removeItem(KEYS.GEMINI_API_KEY);
+    }
   }
 }
 
 export function getApiKey(): string {
   if (typeof window !== 'undefined') {
-    return localStorage.getItem(KEYS.GEMINI_API_KEY) || '';
+    const localKey = localStorage.getItem(KEYS.GEMINI_API_KEY);
+    if (localKey && localKey.trim()) {
+      return localKey.trim();
+    }
   }
-  return '';
+  return (process.env.NEXT_PUBLIC_GEMINI_API_KEY || '').trim();
 }
 
 export function removeApiKey(): void {
   if (typeof window !== 'undefined') {
     localStorage.removeItem(KEYS.GEMINI_API_KEY);
   }
+}
+
+export function isServerGeminiConfigured(): boolean {
+  return serverGeminiConfigured === true;
+}
+
+export function canPersistServerGeminiKey(): boolean {
+  return serverCanPersistToEnv;
+}
+
+export async function checkServerGeminiConfigured(force: boolean = false): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  if (!force && serverGeminiConfigured !== null) return serverGeminiConfigured;
+  if (!force && serverCheckPromise) return serverCheckPromise;
+
+  serverCheckPromise = fetch('/api/gemini')
+    .then(async (res) => {
+      if (!res.ok) return false;
+      const data = await res.json().catch(() => null);
+      serverCanPersistToEnv = Boolean(data?.canPersistToEnv);
+      return Boolean(data?.configured);
+    })
+    .catch(() => false)
+    .then((configured) => {
+      serverGeminiConfigured = configured;
+      serverCheckPromise = null;
+      return configured;
+    });
+
+  return serverCheckPromise;
+}
+
+export async function persistServerGeminiKey(key: string): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  const trimmed = key.trim();
+  if (!trimmed) return false;
+  try {
+    const res = await fetch('/api/gemini', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'persist', apiKey: trimmed }),
+    });
+    if (!res.ok) return false;
+    const data = await res.json().catch(() => null);
+    if (data?.persisted) {
+      serverGeminiConfigured = true;
+      window.dispatchEvent(new CustomEvent('aetherstudy:server-key-updated'));
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function hasGeminiKey(): boolean {
+  return Boolean(getApiKey()) || isServerGeminiConfigured();
+}
+
+export async function ensureGeminiKeyAvailable(): Promise<boolean> {
+  if (getApiKey()) return true;
+  return await checkServerGeminiConfigured();
 }
 
 // --- Decks & Flashcards Storage ---
@@ -752,7 +826,7 @@ export function createStudyRoom(roomData: Partial<StudyRoom>): StudyRoom {
       {
         id: `msg-${Date.now()}`,
         senderId: 'system',
-        senderName: 'StudyMate System',
+        senderName: 'AetherStudy System',
         avatar: '🤖',
         text: `Room "${roomData.name || 'New Study Room'}" created! Invite friends with code: ${roomData.code || newCode}`,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -779,7 +853,7 @@ export function joinStudyRoom(roomIdOrCode: string, participant: RoomParticipant
     room.messages.push({
       id: `msg-${Date.now()}`,
       senderId: 'system',
-      senderName: 'StudyMate System',
+      senderName: 'AetherStudy System',
       avatar: '👋',
       text: `${participant.name} joined the study room!`,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -801,7 +875,7 @@ export function leaveStudyRoom(roomId: string, participantId: string): void {
     room.messages.push({
       id: `msg-${Date.now()}`,
       senderId: 'system',
-      senderName: 'StudyMate System',
+      senderName: 'AetherStudy System',
       avatar: '🚪',
       text: `${leaving.name} left the room.`,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -858,7 +932,7 @@ export function shareDeckToRoom(roomId: string, deck: Deck, sharedBy: string): v
   room.messages.push({
     id: `msg-${Date.now()}`,
     senderId: 'system',
-    senderName: 'StudyMate System',
+    senderName: 'AetherStudy System',
     avatar: '📚',
     text: `${sharedBy} shared a flashcard deck: "${deck.name}" (${deck.cards.length} cards)!`,
     timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),

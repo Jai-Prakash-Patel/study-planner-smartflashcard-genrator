@@ -1,95 +1,71 @@
-import { GoogleGenerativeAI, SchemaType } from '@google/generative-ai';
-import { getApiKey } from './storage';
-
-// Helper to initialize the GenAI client with local key
-function getGenAIClient(): GoogleGenerativeAI {
-  const apiKey = getApiKey();
-  if (!apiKey) {
-    throw new Error('Gemini API Key is missing. Please set it in the Settings.');
-  }
-  return new GoogleGenerativeAI(apiKey);
-}
-
-// Default models ordered by capability and efficiency (Gemini 3.x series)
-const DEFAULT_MODELS = [
-  'gemini-3.5-flash-lite',
-  'gemini-3.6-flash',
-  'gemini-flash-lite-latest',
-  'gemini-3-flash-preview',
-  'gemini-3.8-flash',
-  'gemini-3.5-flash',
-  'gemini-flash-latest',
-];
+import { GoogleGenerativeAI, SchemaType, type Content, type GenerationConfig } from '@google/generative-ai';
+import { getApiKey, ensureGeminiKeyAvailable } from './storage';
+import { DEFAULT_MODELS, prioritizeModels } from './geminiModels';
 
 let cachedSupportedModels: string[] | null = null;
+let cachedModelsKeySignature: string | null = null;
 
-/**
- * Filter and sort available models so fast/flash models come first.
- * Specifically excludes decommissioned 2.x and 1.x models and non-text/tts/image models.
- */
-function prioritizeModels(models: string[]): string[] {
-  const filtered = models.filter((m) =>
-    !m.includes('embedding') &&
-    !m.includes('imagen') &&
-    !m.includes('aqa') &&
-    !m.includes('tts') &&
-    !m.includes('image') &&
-    !m.includes('clip') &&
-    !m.includes('banana') &&
-    !m.includes('robotics') &&
-    !m.includes('transcribe') &&
-    !m.includes('lyria') &&
-    // Exclude retired models that Google blocks for new users
-    !m.includes('gemini-2.') &&
-    !m.includes('gemini-1.') &&
-    !m.includes('gemini-1.5') &&
-    !m.includes('gemini-2.0') &&
-    !m.includes('gemini-2.5')
-  );
+async function executeGenerateContent(params: {
+  modelName: string;
+  contents: Content[];
+  generationConfig?: GenerationConfig;
+  systemInstruction?: string;
+}): Promise<string> {
+  const localKey = getApiKey();
+  if (localKey) {
+    const genAI = new GoogleGenerativeAI(localKey);
+    const model = genAI.getGenerativeModel({
+      model: params.modelName,
+      ...(params.systemInstruction ? { systemInstruction: params.systemInstruction } : {}),
+    });
+    const result = await model.generateContent({
+      contents: params.contents,
+      ...(params.generationConfig ? { generationConfig: params.generationConfig } : {}),
+    });
+    return result.response.text();
+  }
 
-  return filtered.sort((a, b) => {
-    // 3.5-flash-lite first (fastest and highly available)
-    if (a.includes('3.5-flash-lite') && !b.includes('3.5-flash-lite')) return -1;
-    if (!a.includes('3.5-flash-lite') && b.includes('3.5-flash-lite')) return 1;
+  const hasServerKey = await ensureGeminiKeyAvailable();
+  if (!hasServerKey) {
+    throw new Error('Gemini API Key is missing. Please set it in Settings or add GEMINI_API_KEY in .env.local.');
+  }
 
-    // 3.6-flash next
-    if (a.includes('3.6-flash') && !b.includes('3.6-flash')) return -1;
-    if (!a.includes('3.6-flash') && b.includes('3.6-flash')) return 1;
-
-    // flash-lite-latest next
-    if (a.includes('flash-lite-latest') && !b.includes('flash-lite-latest')) return -1;
-    if (!a.includes('flash-lite-latest') && b.includes('flash-lite-latest')) return 1;
-
-    // 3-flash-preview next
-    if (a.includes('3-flash-preview') && !b.includes('3-flash-preview')) return -1;
-    if (!a.includes('3-flash-preview') && b.includes('3-flash-preview')) return 1;
-
-    // 3.8-flash next
-    if (a.includes('3.8-flash') && !b.includes('3.8-flash')) return -1;
-    if (!a.includes('3.8-flash') && b.includes('3.8-flash')) return 1;
-
-    // Flash before Pro
-    const aFlash = a.includes('flash');
-    const bFlash = b.includes('flash');
-    if (aFlash && !bFlash) return -1;
-    if (!aFlash && bFlash) return 1;
-
-    return 0;
+  const res = await fetch('/api/gemini', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'generate',
+      modelName: params.modelName,
+      contents: params.contents,
+      generationConfig: params.generationConfig,
+      systemInstruction: params.systemInstruction,
+    }),
   });
+
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const err = new Error(data?.error || `HTTP ${res.status}: Failed to communicate with Gemini API.`) as Error & { status?: number };
+    err.status = data?.status || res.status;
+    throw err;
+  }
+
+  return data?.text || '';
 }
 
 /**
  * Dynamically discover supported models for the API key directly from Google.
  */
 export async function getSupportedModels(apiKey?: string): Promise<string[]> {
-  if (cachedSupportedModels && cachedSupportedModels.length > 0) {
+  const key = (apiKey || getApiKey()).trim();
+  const keySig = key ? `local:${key.slice(-6)}` : 'server';
+
+  if (cachedSupportedModels && cachedSupportedModels.length > 0 && cachedModelsKeySignature === keySig) {
     return cachedSupportedModels;
   }
 
-  const key = apiKey || getApiKey();
-  if (key && key.trim()) {
+  if (key) {
     try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${key.trim()}`);
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${key}`);
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data.models)) {
@@ -102,6 +78,7 @@ export async function getSupportedModels(apiKey?: string): Promise<string[]> {
 
           if (supported.length > 0) {
             cachedSupportedModels = prioritizeModels(supported);
+            cachedModelsKeySignature = keySig;
             console.log('[Gemini client] Discovered supported models:', cachedSupportedModels);
             return cachedSupportedModels;
           }
@@ -109,6 +86,24 @@ export async function getSupportedModels(apiKey?: string): Promise<string[]> {
       }
     } catch (e) {
       console.warn('[Gemini client] Failed to fetch dynamic model list, using fallback:', e);
+    }
+  } else if (await ensureGeminiKeyAvailable()) {
+    try {
+      const res = await fetch('/api/gemini', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'models' }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.models) && data.models.length > 0) {
+          cachedSupportedModels = data.models;
+          cachedModelsKeySignature = keySig;
+          return data.models;
+        }
+      }
+    } catch (e) {
+      console.warn('[Gemini client] Failed to fetch server model list, using fallback:', e);
     }
   }
 
@@ -273,6 +268,7 @@ export async function validateApiKey(apiKey: string): Promise<boolean> {
 
     // Cache the discovered models for this active key
     cachedSupportedModels = prioritizeModels(supported);
+    cachedModelsKeySignature = `local:${cleanKey.slice(-6)}`;
 
     // 2. Perform test generation using top candidate models (with fallback if one is busy)
     const testCandidates = cachedSupportedModels.length > 0 ? cachedSupportedModels : DEFAULT_MODELS;
@@ -288,13 +284,17 @@ export async function validateApiKey(apiKey: string): Promise<boolean> {
           console.log(`[validateApiKey] Successfully verified with model: ${testModel}`);
           return true;
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         lastErr = err;
-        console.warn(`[validateApiKey] Candidate model ${testModel} failed:`, err?.message || err);
+        console.warn(`[validateApiKey] Candidate model ${testModel} failed:`, (err as Error)?.message || err);
         // Continue to next candidate model
       }
     }
 
+    // If Google already authenticated the key via /v1beta/models and test failed only due to temporary 429 quota, treat key as valid
+    if (lastErr && isQuotaError(lastErr)) {
+      return true;
+    }
     if (lastErr) {
       throw lastErr;
     }
@@ -334,10 +334,8 @@ ${sourceText || 'No reference text provided. Generate high-quality study flashca
 
   try {
     return await callGeminiWithRetryAndFallback(async (modelName) => {
-      const genAI = getGenAIClient();
-      const model = genAI.getGenerativeModel({ model: modelName });
-      
-      const result = await model.generateContent({
+      const responseText = await executeGenerateContent({
+        modelName,
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: {
           responseMimeType: 'application/json',
@@ -356,7 +354,6 @@ ${sourceText || 'No reference text provided. Generate high-quality study flashca
         }
       });
 
-      const responseText = result.response.text();
       if (!responseText) {
         throw new Error('Empty response from Gemini AI.');
       }
@@ -403,10 +400,8 @@ Make the instructions extremely actionable.
 
   try {
     return await callGeminiWithRetryAndFallback(async (modelName) => {
-      const genAI = getGenAIClient();
-      const model = genAI.getGenerativeModel({ model: modelName });
-      
-      const result = await model.generateContent({
+      const responseText = await executeGenerateContent({
+        modelName,
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: {
           responseMimeType: 'application/json',
@@ -445,7 +440,6 @@ Make the instructions extremely actionable.
         }
       });
 
-      const responseText = result.response.text();
       if (!responseText) {
         throw new Error('Empty response from Gemini AI.');
       }
@@ -484,18 +478,14 @@ Keep your answers engaging, well-formatted (use bullet points or bold text), and
 
   try {
     return await callGeminiWithRetryAndFallback(async (modelName) => {
-      const genAI = getGenAIClient();
-      const model = genAI.getGenerativeModel({
-        model: modelName,
-        systemInstruction: systemInstruction.trim()
+      return await executeGenerateContent({
+        modelName,
+        systemInstruction: systemInstruction.trim(),
+        contents: [
+          ...formattedHistory,
+          { role: 'user', parts: [{ text: message }] },
+        ],
       });
-
-      const chat = model.startChat({
-        history: formattedHistory,
-      });
-
-      const result = await chat.sendMessage(message);
-      return result.response.text();
     });
   } catch (error) {
     console.error('Gemini Chat Error:', error);
@@ -556,10 +546,8 @@ ${truncatedTranscript}
 
   try {
     return await callGeminiWithRetryAndFallback(async (modelName) => {
-      const genAI = getGenAIClient();
-      const model = genAI.getGenerativeModel({ model: modelName });
-
-      const result = await model.generateContent({
+      const responseText = await executeGenerateContent({
+        modelName,
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: {
           responseMimeType: 'application/json',
@@ -607,7 +595,6 @@ ${truncatedTranscript}
         }
       });
 
-      const responseText = result.response.text();
       if (!responseText) {
         throw new Error('Empty response from Gemini AI.');
       }
@@ -651,10 +638,8 @@ ${contextNotes ? `Reference Material / Deck Content:\n"""\n${contextNotes.slice(
 `;
 
   return await callGeminiWithRetryAndFallback(async (modelName) => {
-    const genAI = getGenAIClient();
-    const model = genAI.getGenerativeModel({ model: modelName });
-
-    const result = await model.generateContent({
+    const responseText = await executeGenerateContent({
+      modelName,
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       generationConfig: {
         responseMimeType: 'application/json',
@@ -686,7 +671,6 @@ ${contextNotes ? `Reference Material / Deck Content:\n"""\n${contextNotes.slice(
       }
     });
 
-    const responseText = result.response.text();
     if (!responseText) throw new Error('Empty response from Gemini AI.');
     return JSON.parse(responseText);
   });

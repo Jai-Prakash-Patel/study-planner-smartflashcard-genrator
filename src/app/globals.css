@@ -15,18 +15,18 @@ h1, h2, h3, h4, h5, h6,
 code, pre, .font-mono { font-family: var(--font-mono); }
 
 /* ═══════════════════════════════════════════
-   STUDYMATE — LIGHT THEME SYSTEM
+   AETHERSTUDY — LIGHT THEME SYSTEM
 ═══════════════════════════════════════════ */
 
-/* Override body for StudyMate layout */
-.studymate-app {
+/* Override body for AetherStudy layout */
+.aetherstudy-app {
   background: linear-gradient(135deg, #f0f4ff 0%, #e8f0fe 50%, #f0f4ff 100%) !important;
   animation: none !important;
   color: #1e293b;
 }
 
-.studymate-app body,
-.studymate-app::before {
+.aetherstudy-app body,
+.aetherstudy-app::before {
   animation: none !important;
   background-image: none !important;
 }
@@ -91,7 +91,7 @@ code, pre, .font-mono { font-family: var(--font-mono); }
 }
 
 /* Sidebar styles */
-.sidebar-studymate {
+.sidebar-aetherstudy {
   border-right: 1px solid rgba(255,255,255,0.08);
 }
 
@@ -108,7 +108,7 @@ code, pre, .font-mono { font-family: var(--font-mono); }
   backdrop-filter: blur(8px);
 }
 
-/* StudyMate progress bars */
+/* AetherStudy progress bars */
 .sm-progress {
   height: 6px;
   border-radius: 99px;
@@ -163,7 +163,7 @@ code, pre, .font-mono { font-family: var(--font-mono); }
 
 /* Smooth sidebar transition */
 @media (min-width: 768px) {
-  .studymate-main-content {
+  .aetherstudy-main-content {
     transition: margin-left 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   }
 }
@@ -441,25 +441,6 @@ body {
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
-}
-
-/* ═══════════════════════════════════════════
-   NAVBAR TAB INDICATOR
-═══════════════════════════════════════════ */
-.nav-tab-active {
-  position: relative;
-}
-
-.nav-tab-active::after {
-  content: '';
-  position: absolute;
-  bottom: -2px;
-  left: 20%;
-  right: 20%;
-  height: 2.5px;
-  border-radius: 99px;
-  background: linear-gradient(90deg, #7c3aed, #06b6d4);
-  box-shadow: 0 0 12px rgba(124, 58, 237, 0.8);
 }
 
 /* ═══════════════════════════════════════════

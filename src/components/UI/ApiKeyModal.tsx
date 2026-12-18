@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Key, Eye, EyeOff, X, CheckCircle, AlertTriangle, RefreshCw } from 'lucide-react';
-import { getApiKey, saveApiKey, removeApiKey } from '@/lib/storage';
+import { getApiKey, saveApiKey, removeApiKey, checkServerGeminiConfigured, persistServerGeminiKey, canPersistServerGeminiKey } from '@/lib/storage';
 import { validateApiKey } from '@/lib/gemini';
 
 interface ApiKeyModalProps {
@@ -16,9 +16,11 @@ export default function ApiKeyModal({ isOpen, onClose, onKeySaved }: ApiKeyModal
   const [showKey, setShowKey] = useState(false);
   const [status, setStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle');
   const [errorMessage, setErrorMessage] = useState('');
+  const [serverKeyActive, setServerKeyActive] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
+      checkServerGeminiConfigured().then(setServerKeyActive);
       const timer = setTimeout(() => {
         setKeyInput(getApiKey());
         setStatus('idle');
@@ -30,20 +32,26 @@ export default function ApiKeyModal({ isOpen, onClose, onKeySaved }: ApiKeyModal
 
   if (!isOpen) return null;
 
-  const handleSave = () => {
-    if (!keyInput.trim()) {
+  const handleSave = async () => {
+    const trimmed = keyInput.trim();
+    if (!trimmed) {
       removeApiKey();
       onKeySaved?.();
       onClose();
       return;
     }
-    saveApiKey(keyInput.trim());
+    saveApiKey(trimmed);
+    if (canPersistServerGeminiKey()) {
+      const persisted = await persistServerGeminiKey(trimmed);
+      if (persisted) setServerKeyActive(true);
+    }
     onKeySaved?.();
     onClose();
   };
 
   const handleTestKey = async () => {
-    if (!keyInput.trim()) {
+    const trimmed = keyInput.trim();
+    if (!trimmed) {
       setStatus('error');
       setErrorMessage('Please enter a key before testing.');
       return;
@@ -54,9 +62,15 @@ export default function ApiKeyModal({ isOpen, onClose, onKeySaved }: ApiKeyModal
 
     try {
       // Validate key by running a tiny model check with retry and fallback
-      const isValid = await validateApiKey(keyInput.trim());
+      const isValid = await validateApiKey(trimmed);
       
       if (isValid) {
+        saveApiKey(trimmed);
+        if (canPersistServerGeminiKey()) {
+          const persisted = await persistServerGeminiKey(trimmed);
+          if (persisted) setServerKeyActive(true);
+        }
+        onKeySaved?.();
         setStatus('success');
       } else {
         throw new Error('Received an empty response.');
@@ -103,9 +117,21 @@ export default function ApiKeyModal({ isOpen, onClose, onKeySaved }: ApiKeyModal
         {/* Modal Body */}
         <div className="p-6 space-y-4">
           <p className="text-xs leading-relaxed text-slate-300 font-medium">
-            This app generates flashcards and study plans using the Gemini API directly in your browser. 
-            Your API key is stored <strong>exclusively in your browser&apos;s local storage</strong> and is never sent to any third-party servers.
+            This app generates flashcards and study plans using the Gemini API. 
+            Your API key is saved in your browser&apos;s local storage so you don&apos;t have to re-enter it, or you can configure <code className="text-indigo-300 font-mono">GEMINI_API_KEY</code> once in <code className="text-indigo-300 font-mono">.env.local</code> for automatic server-side access.
           </p>
+
+          {serverKeyActive && (
+            <div className="flex items-start gap-2.5 p-3 bg-emerald-950/40 border border-emerald-500/40 rounded-2xl text-xs text-emerald-200">
+              <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              <div>
+                <span className="font-bold block">Server key active (.env.local)</span>
+                <span className="text-[11px] text-emerald-300/80">
+                  Gemini is already configured on the server — AI features work automatically without entering a key here. Enter a key below only if you want to override it.
+                </span>
+              </div>
+            </div>
+          )}
 
           <div className="space-y-2">
             <label className="text-[11px] font-extrabold text-indigo-300 uppercase tracking-widest">
@@ -149,8 +175,8 @@ export default function ApiKeyModal({ isOpen, onClose, onKeySaved }: ApiKeyModal
             <div className="flex items-start gap-2.5 p-3.5 bg-emerald-950/40 border border-emerald-500/40 rounded-2xl text-xs text-emerald-200">
               <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
               <div>
-                <span className="font-bold block">Key verified successfully!</span>
-                <span className="text-[11px] text-emerald-300/80">Your API key is active and ready.</span>
+                <span className="font-bold block">Key verified &amp; saved!</span>
+                <span className="text-[11px] text-emerald-300/80">Your API key is saved automatically and ready to use.</span>
               </div>
             </div>
           )}

@@ -11,7 +11,7 @@ import {
   StudyRoom, RoomParticipant, RoomMessage,
   getStudyRooms, getStudyRoom, createStudyRoom, joinStudyRoom,
   leaveStudyRoom, addRoomMessage, updateRoomTimer, updateRoomQuiz,
-  shareDeckToRoom, getDecks, saveDeck, Deck, getUserSettings, getApiKey,
+  shareDeckToRoom, getDecks, saveDeck, Deck, getUserSettings,
   getClerkUserDisplayName
 } from '@/lib/storage';
 import { useUser } from '@clerk/nextjs';
@@ -353,7 +353,7 @@ export default function GroupStudyPage({ setActiveTab, setSelectedDeckId }: Grou
     addRoomMessage(activeRoom.id, {
       id: `msg-${Date.now()}`,
       senderId: 'system',
-      senderName: 'StudyMate Battle',
+      senderName: 'AetherStudy Battle',
       avatar: '⚔️',
       text: `⚔️ QUIZ BATTLE STARTED on deck "${deck.name}"! Answer the challenge card now!`,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),

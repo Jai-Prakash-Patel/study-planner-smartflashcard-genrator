@@ -6,7 +6,8 @@ import {
   Check, AlertCircle, Save, ExternalLink, ShieldCheck, Sparkles, Moon, Sun
 } from 'lucide-react';
 import {
-  getApiKey, saveApiKey, removeApiKey,
+  getApiKey, saveApiKey, removeApiKey, checkServerGeminiConfigured,
+  persistServerGeminiKey, canPersistServerGeminiKey,
   getUserSettings, saveUserSettings, UserSettings,
   exportAllData, importAllData, getClerkUserDisplayName
 } from '@/lib/storage';
@@ -25,6 +26,7 @@ export default function SettingsPage({ setActiveTab }: SettingsPageProps) {
   const [isValidating, setIsValidating] = useState(false);
   const [keyValidationStatus, setKeyValidationStatus] = useState<'idle' | 'valid' | 'invalid'>('idle');
   const [keyErrorMsg, setKeyErrorMsg] = useState('');
+  const [serverKeyActive, setServerKeyActive] = useState(false);
 
   // User Settings state
   const [settings, setSettings] = useState<UserSettings>(getUserSettings());
@@ -38,6 +40,7 @@ export default function SettingsPage({ setActiveTab }: SettingsPageProps) {
 
   useEffect(() => {
     setApiKeyState(getApiKey());
+    checkServerGeminiConfigured().then(setServerKeyActive);
     const curr = getUserSettings();
     if (user) {
       const clerkName = getClerkUserDisplayName(user);
@@ -66,6 +69,10 @@ export default function SettingsPage({ setActiveTab }: SettingsPageProps) {
       const isValid = await validateApiKey(key);
       if (isValid) {
         saveApiKey(key);
+        if (canPersistServerGeminiKey()) {
+          const persisted = await persistServerGeminiKey(key);
+          if (persisted) setServerKeyActive(true);
+        }
         setKeyValidationStatus('valid');
       } else {
         setKeyValidationStatus('invalid');
@@ -92,7 +99,7 @@ export default function SettingsPage({ setActiveTab }: SettingsPageProps) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `studymate_backup_${new Date().toISOString().split('T')[0]}.json`;
+    link.download = `aetherstudy_backup_${new Date().toISOString().split('T')[0]}.json`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -118,7 +125,9 @@ export default function SettingsPage({ setActiveTab }: SettingsPageProps) {
 
   const handleClearAllData = () => {
     if (typeof window !== 'undefined') {
+      const savedKey = getApiKey();
       localStorage.clear();
+      if (savedKey) saveApiKey(savedKey);
       window.location.reload();
     }
   };
@@ -226,8 +235,17 @@ export default function SettingsPage({ setActiveTab }: SettingsPageProps) {
             </div>
           )}
 
+          {serverKeyActive && (
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800 flex items-center gap-2">
+              <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>
+                Server-side <code className="font-mono">GEMINI_API_KEY</code> is active in <code className="font-mono">.env.local</code> — AI features work across all browsers/ports without re-entering a key.
+              </span>
+            </div>
+          )}
+
           <p className="text-[11px] text-slate-400 leading-relaxed">
-            Your API key is securely stored only in your local browser storage (`localStorage`) and is never sent to external servers other than directly to Google AI endpoints.
+            Your API key is saved in browser <code className="font-mono">localStorage</code> (and preserved on study data reset). To avoid entering it per browser/port completely, add <code className="font-mono">GEMINI_API_KEY=your_key</code> to <code className="font-mono">.env.local</code>.
           </p>
         </div>
       </div>
@@ -379,7 +397,7 @@ export default function SettingsPage({ setActiveTab }: SettingsPageProps) {
       {/* ── 5. App Info ── */}
       <div className="sm-card p-6 text-center space-y-2">
         <p className="text-xs font-bold text-slate-700" style={{ fontFamily: 'var(--font-outfit)' }}>
-          StudyMate — Intelligent AI Study Suite
+          AetherStudy — Intelligent AI Study Suite
         </p>
         <p className="text-[11px] text-slate-400">
           Powered by Next.js 16, Google Gemini 2.0 Flash, SuperMemo SM-2 &amp; Web Audio API

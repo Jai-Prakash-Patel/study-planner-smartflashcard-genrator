@@ -13,7 +13,7 @@ import {
   MEMORY_CARDS_DATA, StudyJoke, FunFact, Riddle
 } from '@/lib/chillData';
 import { askStudyBuddy } from '@/lib/gemini';
-import { getApiKey } from '@/lib/storage';
+import { ensureGeminiKeyAvailable } from '@/lib/storage';
 
 interface ChillZoneProps {
   setActiveTab: (tab: string) => void;
@@ -248,8 +248,7 @@ export default function ChillZonePage({ setActiveTab }: ChillZoneProps) {
   };
 
   const handleAskAiJoke = async () => {
-    const key = getApiKey();
-    if (!key) {
+    if (!(await ensureGeminiKeyAvailable())) {
       setCompanionBubble("Please add your Gemini API key in Settings to generate infinite AI jokes & fun facts! 🤖");
       return;
     }

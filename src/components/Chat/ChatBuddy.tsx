@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { MessageSquare, Send, X, Sparkles, Loader2, AlertTriangle, RefreshCw, Clock } from 'lucide-react';
-import { getActiveSchedule, getDecks, getApiKey } from '@/lib/storage';
+import { getActiveSchedule, getDecks, ensureGeminiKeyAvailable } from '@/lib/storage';
 import { askStudyBuddy } from '@/lib/gemini';
 import { renderMarkdown } from '@/lib/markdown';
 
@@ -80,8 +80,8 @@ export default function ChatBuddy() {
 
   const sendMessage = async (textToSend: string) => {
     if (!textToSend.trim()) return;
-    if (!getApiKey()) {
-      alert('Please set your Gemini API Key to use the AI Study Buddy.');
+    if (!(await ensureGeminiKeyAvailable())) {
+      alert('Please set your Gemini API Key in Settings or .env.local to use the AI Study Buddy.');
       return;
     }
 

@@ -11,7 +11,7 @@ import {
   VideoStudyMaterial,
   QuizQuestion
 } from '@/lib/gemini';
-import { saveDeck, Deck, Flashcard, getApiKey } from '@/lib/storage';
+import { saveDeck, Deck, Flashcard, ensureGeminiKeyAvailable } from '@/lib/storage';
 import { extractYouTubeVideoId } from '@/lib/youtube';
 
 function YoutubeIcon({ className }: { className?: string }) {
@@ -110,8 +110,7 @@ export default function YouTubeConverter({
       return;
     }
 
-    const apiKey = getApiKey();
-    if (!apiKey) {
+    if (!(await ensureGeminiKeyAvailable())) {
       setError('Gemini API key is required to generate quiz and flashcards. Please set your key.');
       openApiKeyModal?.();
       return;

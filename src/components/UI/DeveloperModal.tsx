@@ -18,7 +18,7 @@ export default function DeveloperModal({ isOpen, onClose }: DeveloperModalProps)
   if (!isOpen) return null;
 
   const techStack = [
-    'Next.js 15 App Router',
+    'Next.js 16 App Router',
     'React 19 Server/Client Components',
     'TypeScript',
     'Google Gemini AI API',

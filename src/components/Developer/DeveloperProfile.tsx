@@ -20,7 +20,7 @@ const LinkedInIcon = ({ className = "w-4 h-4" }: { className?: string }) => (
 
 export default function DeveloperProfile({ setActiveTab, isEmbedded = false }: DeveloperProfileProps) {
   const techStack = [
-    'Next.js 15 App Router',
+    'Next.js 16 App Router',
     'React 19 Server/Client Components',
     'TypeScript',
     'Google Gemini AI API',
@@ -80,7 +80,7 @@ export default function DeveloperProfile({ setActiveTab, isEmbedded = false }: D
               Developer Profile
             </h1>
             <p className="text-slate-200 text-sm md:text-base mt-2 leading-relaxed">
-              The engineering vision, technology stack, and architecture behind AetherStudy &amp; StudyMate.
+              The engineering vision, technology stack, and architecture behind AetherStudy.
             </p>
           </div>
         </div>

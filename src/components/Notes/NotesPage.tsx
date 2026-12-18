@@ -5,7 +5,7 @@ import {
   FileText, Plus, Search, Trash2, Edit3, BookOpen, Download,
   Copy, Check, Sparkles, Tag, ArrowRight, Save, Clock
 } from 'lucide-react';
-import { Note, getNotes, addNote, updateNote, deleteNote, saveDeck, Deck, Flashcard, getApiKey } from '@/lib/storage';
+import { Note, getNotes, addNote, updateNote, deleteNote, saveDeck, Deck, Flashcard, ensureGeminiKeyAvailable } from '@/lib/storage';
 import { generateFlashcards } from '@/lib/gemini';
 
 interface NotesPageProps {
@@ -129,8 +129,7 @@ export default function NotesPage({ setActiveTab, setSelectedDeckId, openApiKeyM
 
   // 1-Click Convert Note to Flashcards with Gemini
   const handleConvertToFlashcards = async (note: Note) => {
-    const apiKey = getApiKey();
-    if (!apiKey) {
+    if (!(await ensureGeminiKeyAvailable())) {
       openApiKeyModal?.();
       return;
     }
